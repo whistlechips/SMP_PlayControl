@@ -2,7 +2,7 @@
 
 window.DefineScript('PlayControl', {
   author: 'TheQwertiest / @marc2003 / @Br3tt / T.P Wang / whistlechips / OpenAI',
-  version: '2.0.52',
+  version: '2.0.54',
   options: {
     grab_focus: true
   }
@@ -952,6 +952,14 @@ function drawAlbumArt(gr) {
 function drawSummaryText(gr) {
   if (!ppt.nowplaying) return;
 
+  // Use the current time-label geometry before drawing or testing hover.
+  summ.y = art.y + ((art.h - (title.h() + artist.h() + album.h())) / 2);
+  summ.w = Math.max(0, time.x - _scale(3) - summ.x);
+  if (summ.w === 0) {
+    overTitle = overArtist = overAlbum = false;
+    return;
+  }
+
   // Hover tests
   overTitle =  mouse.x >= summ.x &&  mouse.x <= summ.x + summ.w &&  mouse.y >= summ.y &&  mouse.y <= summ.y + title.h(); 
   overArtist =  mouse.x >= summ.x &&  mouse.x <= summ.x + summ.w &&  mouse.y >= summ.y + title.h() &&  mouse.y <= summ.y + title.h() + artist.h(); 
@@ -962,9 +970,6 @@ function drawSummaryText(gr) {
   const artistColor = overArtist ? colors.TextHighlight : colors.TextNormal;
   const albumColor  = overAlbum  ? colors.TextHighlight : colors.TextNormal;
 
-  summ.y = art.y + ((art.h - (title.h() + artist.h() + album.h())) / 2);
-  summ.w = (seekbar.x - handle.w - time.w) - summ.x;
-
   title.draw(gr, titleColor, summ.x, summ.y, summ.w, title.h(), DT_LEFT | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
   artist.draw(gr, artistColor, summ.x, summ.y + title.h(), summ.w, artist.h(), DT_LEFT | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
   album.draw(gr, albumColor, summ.x, summ.y + title.h() + artist.h(), summ.w, album.h(), DT_LEFT | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
@@ -974,30 +979,72 @@ function drawSummaryText(gr) {
 // -----------------------------------------------------------------------------
 // | 07/06/2025: Seekbar: Paused and Playing Colors are no longer used.  Value shared with buttonBackground.
 // -----------------------------------------------------------------------------
+// Both bars use their actual interactive width, with no extra fill padding.
+function fillBar(gr, bar, width, color) {
+  width = Math.min(bar.w, Math.max(0, width));
+  if (width <= 0 || bar.h <= 0) return;
+
+  // Short progress fills cannot accommodate the full track corner radius.
+  const radius = Math.min(arc.bar, Math.floor(width / 2));
+  if (radius > 0) {
+    gr.FillRoundRect(bar.x, bar.y, width, bar.h, radius, radius, color);
+  } else {
+    gr.FillSolidRect(bar.x, bar.y, width, bar.h, color);
+  }
+}
+
+function drawBarBorder(gr, bar, color) {
+  if (bar.w <= 0 || bar.h <= 0) return;
+
+  const radius = Math.min(arc.bar, Math.floor(bar.w / 2));
+  if (radius > 0) {
+    gr.DrawRoundRect(bar.x, bar.y, bar.w, bar.h, radius, radius, 1, color);
+  } else {
+    gr.DrawRect(bar.x, bar.y, bar.w, bar.h, 1, color);
+  }
+}
+
 function drawSeekbar(gr) {
   const baseColor = colors.ButtonBackground;
   const progressColor = (!fb.IsPlaying || fb.IsPaused) ? colors.SeekProgress & _RGBA(255,255,255,160) : colors.SeekProgress;
   const borderColor = colors.Border;
   const pos = seekbar.pos();
+  const seekbarVisible = seekbar.w > 0 && seekbar.h > 0;
+  const volumePos = volbar.pos();
+  const volumeVisible = volbar.w > 0 && volbar.h > 0;
 
-  gr.FillRoundRect(seekbar.x, seekbar.y, seekbar.w, seekbar.h, arc.bar, arc.bar, baseColor);
-  gr.FillRoundRect(volbar.x, volbar.y, volbar.w + _scale(6), volbar.h, arc.bar, arc.bar, baseColor);
-  gr.FillRoundRect(volbar.x, volbar.y, volbar.pos() + 10, volbar.h, arc.bar, arc.bar, progressColor);
+  fillBar(gr, seekbar, seekbar.w, baseColor);
+  fillBar(gr, volbar, volbar.w, baseColor);
+  fillBar(gr, volbar, volumePos, progressColor);
 
   if (fb.IsPlaying && fb.PlaybackLength > 0) {
-    gr.FillRoundRect(seekbar.x, seekbar.y, pos + seekbar.h, seekbar.h, arc.bar, arc.bar, progressColor);
+    fillBar(gr, seekbar, pos, progressColor);
     if (ppt.seekbar_border) {
-      gr.DrawRoundRect(seekbar.x, seekbar.y, seekbar.w, seekbar.h, arc.bar, arc.bar, 1, borderColor);
-      gr.DrawRoundRect(volbar.x, volbar.y, volbar.w + _scale(6), volbar.h, arc.bar, arc.bar, 1, borderColor);
-     }
-    gr.FillEllipse(seekbar.x + pos - _scale(3), handle.y, handle.w, handle.h, fb.IsPaused ? colors.TextHighlight & colors.TextNormal : colors.TextHighlight);
-    gr.FillEllipse(volbar.x + volbar.pos(), handle.y, handle.w, handle.h, fb.IsPaused ? colors.TextHighlight & colors.TextNormal : colors.TextHighlight);
+      drawBarBorder(gr, seekbar, borderColor);
+      drawBarBorder(gr, volbar, borderColor);
+    }
+
+    // A zero-sized handle hides both indicators without changing seekbar width.
+    if (handle.w > 0 && handle.h > 0) {
+      const handleColor = fb.IsPaused ? colors.TextHighlight & colors.TextNormal : colors.TextHighlight;
+      if (seekbarVisible) {
+        gr.FillEllipse(seekbar.x + pos - handle.w / 2, handle.y, handle.w, handle.h, handleColor);
+      }
+      if (volumeVisible) {
+        gr.FillEllipse(volbar.x + volumePos - handle.w / 2, handle.y, handle.w, handle.h, handleColor);
+      }
+    }
   }
 }
 
 // -----------------------------------------------------------------------------
 let cachedTimeText = null;
 let cachedTimeWidth = 0;
+
+// Labels need a fixed gap plus half the visible handle, not the bar thickness.
+function seekbarTimeGap() {
+  return _scale(3) + Math.ceil(handle.w / 2);
+}
 
 function drawTime(gr, textColor) {
   const timeText = pb_time.tf.Eval(true);
@@ -1008,13 +1055,14 @@ function drawTime(gr, textColor) {
     cachedTimeWidth = gr.CalcTextWidth(timeText, timeFont);
   }
 
-  time.w = cachedTimeWidth + handle.w;
+  const gap = seekbarTimeGap();
+  time.w = cachedTimeWidth + _scale(2);
   time.h = timeFont.Height;
-  time.x = seekbar.x - time.w - handle.w;
+  time.x = seekbar.x - time.w - gap;
   time.y = seekbar.y - ((time.h - seekbar.h) / 2);
 
   gr.GdiDrawText(timeText, timeFont, textColor, time.x, time.y, time.w, time.h, DT_RIGHT | DT_VCENTER | DT_CALCRECT | DT_NOPREFIX | DT_END_ELLIPSIS);
-  gr.GdiDrawText(pb_len.tf.Eval(true), pb_len.font(), textColor, seekbar.x + seekbar.w + handle.w + _scale(3), time.y, _scale(35), time.h, DT_LEFT | DT_VCENTER | DT_CALCRECT | DT_NOPREFIX | DT_END_ELLIPSIS);
+  gr.GdiDrawText(pb_len.tf.Eval(true), pb_len.font(), textColor, seekbar.x + seekbar.w + gap, time.y, _scale(35), time.h, DT_LEFT | DT_VCENTER | DT_CALCRECT | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 
 // -----------------------------------------------------------------------------
@@ -1444,8 +1492,15 @@ function _volume(x, y, w, h) {
 	}
 	
 	this.trace = (x, y) => {
+		if (this.w <= 0 || this.h <= 0) return false;
 		const m = this.drag ? 200 : 0;
-		return x > this.x - m && x < this.x + this.w + (m * 2) && y > this.y - m && y < this.y + this.h + (m * 2);
+		return x >= this.x - m && x <= this.x + this.w + (m * 2) && y > this.y - m && y < this.y + this.h + (m * 2);
+	}
+
+	// Use the same width for the position shown and the mouse-to-volume mapping.
+	this.volume_at = (x) => {
+		const fraction = Math.max(0, Math.min(1, (x - this.x) / this.w));
+		return fraction > 0 ? Math.max(-100, 10 * Math.log(fraction) / Math.LN2) : -100;
 	}
 	
 	this.wheel = (s) => {
@@ -1466,9 +1521,7 @@ function _volume(x, y, w, h) {
 		this.mx = x;
 		this.my = y;
 		if (this.trace(x, y)) {
-			x -= this.x;
-			const pos = x < 0 ? 0 : x > this.w ? 1 : x / this.w;
-			this.drag_vol = Math.max(-100, 10 * Math.log(pos) / Math.LN2);
+			this.drag_vol = this.volume_at(x);
 			_tt(this.drag_vol.toFixed(2) + ' dB');
 			if (this.drag) {
 				fb.Volume = this.drag_vol;
@@ -1487,6 +1540,7 @@ function _volume(x, y, w, h) {
 	
 	this.lbtn_down = (x, y) => {
 		if (this.trace(x, y)) {
+			this.drag_vol = this.volume_at(x);
 			this.drag = true;
 			return true;
 		} else {
@@ -1498,6 +1552,7 @@ function _volume(x, y, w, h) {
 		if (this.trace(x, y)) {
 			if (this.drag) {
 				this.drag = false;
+				this.drag_vol = this.volume_at(x);
 				fb.Volume = this.drag_vol;
 			}
 			return true;
@@ -1507,7 +1562,10 @@ function _volume(x, y, w, h) {
 	}
 	
 	this.pos = (type) => {
-		return Math.ceil((type == 'h' ? this.h : this.w) * Math.pow(2, fb.Volume / 10));
+		const size = type == 'h' ? this.h : this.w;
+		const volume = fb.Volume;
+		if (size <= 0 || !Number.isFinite(volume) || volume <= -100) return 0;
+		return Math.ceil(size * Math.min(1, Math.pow(2, volume / 10)));
 	}
 	
 	this.x = x;
@@ -1613,7 +1671,10 @@ function _seekbar(x, y, w, h) {
 	}
 	
 	this.pos = () => {
-		return Math.ceil(this.w * (this.drag ? this.drag_seek : fb.PlaybackTime / fb.PlaybackLength));
+		if (this.w <= 0 || !(fb.PlaybackLength > 0)) return 0;
+		const fraction = this.drag ? this.drag_seek : fb.PlaybackTime / fb.PlaybackLength;
+		if (!Number.isFinite(fraction)) return 0;
+		return Math.ceil(this.w * Math.max(0, Math.min(1, fraction)));
 	}
 	
 	this.interval_func = () => {
@@ -1996,10 +2057,10 @@ function on_paint(gr) {
   buttons.paint(gr);
   drawPanelBorder(gr);
   drawAlbumArt(gr);
-  drawSummaryText(gr);
   drawSeekbar(gr);
   const textColor = (!fb.IsPlaying || fb.IsPaused) ? colors.TextNormal : colors.TextHighlight;
   drawTime(gr, textColor);
+  drawSummaryText(gr);
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -2099,7 +2160,6 @@ function on_size() {
 	art.x = art.y = art_spc;
 
   summ.y = art.y + ((art.h - (title.h() + artist.h() + album.h())) / 2);
-  summ.w = (seekbar.x - handle.w - time.w) - summ.x;
 
 	// Seek bar
 	bar.h = Math.round(ppt.seekbar_height / 2) * 2; //Math.max(ppt.seekbar_height, 2);
@@ -2120,9 +2180,13 @@ function on_size() {
 	volbar.h = bar.h;
 
 	// Handle
-	handle.h = Math.min(Math.floor(ppt.seekbar_handle), bar.h * 2);
+	handle.h = Math.max(0, Math.min(Math.floor(ppt.seekbar_handle), bar.h * 2));
 	handle.w = handle.h;
 	handle.y = seekbar.y - ((handle.h - seekbar.h) / 2);
+
+	// Keep summary bounds consistent with the time label after a resize.
+	time.x = seekbar.x - time.w - seekbarTimeGap();
+	summ.w = Math.max(0, time.x - _scale(3) - summ.x);
 
 	// Playback buttons background and border sizing.
 	pb_bg.x = Math.floor(seekbar.x + ((seekbar.w - (ppt.play_btn_count * bs)) / 2));

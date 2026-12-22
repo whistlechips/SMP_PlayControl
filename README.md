@@ -7,9 +7,9 @@ SMP_Playcontrol combines playback controls, seek/volume controls, track informat
 
 ## Current Version
 
-**2.0.52**
+**2.0.54**
 
-Version 2.0.52 is the current tested development baseline. It retains generalized foobar2000 Title Formatting evaluation and corrects Last.fm authorization and metadata initialization during playback changes.
+Version 2.0.54 corrects volume-bar geometry, using the actual interactive width for both the background and progress fill. It builds on the successfully tested 2.0.53 seekbar and time-label corrections and retains the Title Formatting, Last.fm authorization, and metadata initialization fixes from preceding versions.
 
 ## Features
 
@@ -91,6 +91,16 @@ Customized properties can be exported/imported through the normal Spider Monkey 
 ![image](https://github.com/user-attachments/assets/83984343-a16c-41f1-9116-d6baf71fb2bf)
 ![image](https://github.com/user-attachments/assets/8a38d21a-09f7-46ee-8e37-63af601cee59)
 
+### Seekbar and volume-bar appearance
+
+- `SEEKBAR: Thickness (px)` controls the height of the seekbar and volume bar (default: 6).
+- `SEEKBAR: Handle Size (px)` controls the shared handle size (default: 12). Set it to 0 to hide the handles while retaining click, drag, and mouse-wheel controls.
+- `SEEKBAR: Border` enables the existing bar outlines.
+
+For a thicker, handle-free seekbar, set the thickness to 10 and the handle size to 0. The progress fill stays within the seekbar at every playback position, and the time labels retain clearance. The corner radius adapts to very short progress fills. The volume bar also stays within its background from mute (-100 dB) to maximum volume (0 dB).
+
+No property keys or defaults have changed in 2.0.53 or 2.0.54; existing settings are retained.
+
 ## Project Structure
 
 The current project is intentionally small:
@@ -118,6 +128,25 @@ Development follows an incremental approach:
 The Git repository preserves the historical project record while the current `main` branch is being brought up to date with the consolidated 2.x implementation.
 
 ## Version History
+
+### 2.0.54
+
+- Corrected the volume-bar background, progress fill, and border to use the same width as its interactive area, removing the extra width offsets.
+- Clamped volume fill to the actual bar width, including zero fill at mute and full fill at 0 dB.
+- Centered the visible volume handle on the same volume position used for the progress fill; zero-size handles remain hidden.
+- Applied the short-fill corner-radius safeguards to both bars.
+- Aligned click and drag calculations with the visible volume-bar endpoints while retaining the existing logarithmic volume mapping, wheel behavior, and playback-state colors.
+- Retained the successfully tested 2.0.53 seekbar corrections and all existing properties and defaults.
+
+### 2.0.53
+
+- Fixed seekbar progress extending beyond its background and overlapping the playback-length / remaining-time display near the end of a track.
+- Clamped playback and drag positions to the seekbar width; guarded zero-length and invalid playback positions.
+- Centered the seekbar handle on the actual playback position and skipped drawing both shared handles when their size is 0.
+- Separated the elapsed-time and playback-length label spacing from bar thickness, with clearance for a visible seekbar handle.
+- Synchronized Now Playing text bounds with the current elapsed-time label layout and guarded very short progress fills.
+- Preserved existing property keys and defaults, seek/volume controls, Last.fm integration, and Title Formatting support.
+- Confirmed the seekbar corrections work in foobar2000 with Spider Monkey Panel 1.6.1.
 
 ### 2.0.52
 
