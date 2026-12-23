@@ -2,7 +2,7 @@
 
 window.DefineScript('PlayControl', {
   author: 'TheQwertiest / @marc2003 / @Br3tt / T.P Wang / whistlechips / OpenAI',
-  version: '2.0.54',
+  version: '2.0.55',
   options: {
     grab_focus: true
   }
@@ -326,6 +326,131 @@ function _run() {
 	} catch (e) {
 		return false;
 	}
+}
+
+
+// -----------------------------------------------------------------------------
+// Configurable panel actions (external commands, URLs and foobar2000 commands).
+// Only the previous built-in service defaults are migrated; custom values stay.
+// -----------------------------------------------------------------------------
+function getActionProperty(name, defaultValue, legacyValue) {
+    const value = window.GetProperty(name, defaultValue);
+
+    if (value === legacyValue) {
+        try {
+            window.SetProperty(name, defaultValue);
+        } catch (e) {
+            console.log(N, 'Unable to save updated action property:', name, String(e));
+        }
+        return defaultValue;
+    }
+
+    return value;
+}
+
+// Resolve metadata at the time of the click. Don't use a stale handle when
+// playback is starting or the user has switched tracks.
+function evalActionFormat(expression) {
+    // Static arguments/URLs do not require a track.
+    if (!/%[^%]+%|\$[a-z_][a-z0-9_]*\(/i.test(expression)) return expression;
+
+    const metadb = fb.IsPlaying ? fb.GetNowPlaying() : fb.GetFocusItem();
+    if (!metadb) throw new Error('No track available for Title Formatting');
+
+    return fb.TitleFormat(expression).EvalWithMetadb(metadb);
+}
+
+function openActionUrl(url) {
+    url = url.trim();
+    if (!/^https?:\/\/[^\s/?#]+/i.test(url) || /[\r\n\x00]/.test(url)) {
+        throw new Error('A valid HTTP or HTTPS URL is required');
+    }
+
+    const shell = new ActiveXObject('Shell.Application');
+    shell.ShellExecute(url, '', '', 'open', 1);
+    return true;
+}
+
+function launchActionProgram(executable, argumentFormat) {
+    // The program is selected by the property, never by track metadata.
+    executable = executable.trim().replace(/^"([^"]+)"$/, '$1');
+    if (!executable || /["\r\n\x00]/.test(executable)) {
+        throw new Error('Invalid executable path');
+    }
+
+    const args = evalActionFormat(argumentFormat || '');
+    if (/[\r\n\x00]/.test(args)) throw new Error('Invalid program arguments');
+
+    const shell = new ActiveXObject('Shell.Application');
+    shell.ShellExecute(executable, args, '', 'open', 1);
+    return true;
+}
+
+// Accept the original foo_run Path strings directly. Explicit prefixes also
+// allow an unambiguous application path, URL or foobar2000 menu command.
+function runPanelAction(value) {
+    if (typeof value !== 'string' || !value.trim()) return false;
+    const command = value.trim();
+
+    try {
+        if (/[\r\n\x00]/.test(command)) throw new Error('Invalid action text');
+
+        const prefix = /^(URLENC|URL|EXE|CONTEXT|MENU)\|/i.exec(command);
+        if (prefix) {
+            const mode = prefix[1].toUpperCase();
+            const data = command.substring(prefix[0].length);
+
+            if (mode === 'CONTEXT' || mode === 'MENU') {
+                if (!data.trim()) throw new Error('Missing menu command');
+                const ok = mode === 'CONTEXT' ? fb.RunContextCommand(data.trim()) : fb.RunMainMenuCommand(data.trim());
+                if (!ok) throw new Error('Menu command not available: ' + data.trim());
+                return true;
+            }
+
+            if (mode === 'URL') return openActionUrl(evalActionFormat(data));
+
+            if (mode === 'URLENC') {
+                // URLENC|literal URL prefix|TF query value|optional literal suffix
+                // Encode the data only, preserving separators in the chosen URL.
+                const fields = data.split('|');
+                if (fields.length < 2 || fields.length > 3 || !fields[1]) {
+                    throw new Error('Use URLENC|URL prefix|Title Format|optional suffix');
+                }
+                return openActionUrl(fields[0] + encodeURIComponent(evalActionFormat(fields[1])) + (fields[2] || ''));
+            }
+
+            // EXE|literal program path|Title Formatting arguments
+            const separator = data.indexOf('|');
+            const executable = separator < 0 ? data : data.substring(0, separator);
+            const args = separator < 0 ? '' : data.substring(separator + 1);
+            return launchActionProgram(executable, args);
+        }
+
+        // Unprefixed URL templates can be copied from foo_run without changes.
+        const quotedUrl = /^"(https?:\/\/[\s\S]+)"$/i.exec(command);
+        const url = quotedUrl ? quotedUrl[1] : command;
+        if (/^https?:\/\//i.test(url)) return openActionUrl(evalActionFormat(url));
+
+        // Parse the fixed executable before evaluating its arguments. Paths
+        // containing spaces must be quoted (or use the explicit EXE form).
+        const quotedProgram = /^"([^"]+)"(?:\s+([\s\S]*))?$/.exec(command);
+        const bareProgram = /^(\S+\.(?:exe|com))(?:\s+([\s\S]*))?$/i.exec(command);
+        const program = quotedProgram || bareProgram;
+        if (program && /\.(?:exe|com)$/i.test(program[1])) {
+            return launchActionProgram(program[1], program[2] || '');
+        }
+
+        // Existing context-command properties, including user-defined foo_run
+        // services, remain usable while that component is installed.
+        if (!fb.RunContextCommand(command)) {
+            throw new Error('Context command not available: ' + command);
+        }
+        return true;
+
+    } catch (e) {
+        console.log(N, 'Panel action failed:', String(e));
+        return false;
+    }
 }
 
 function _tagged(value) {
@@ -1327,7 +1452,7 @@ function on_notify_data(name, data) {
 const ppt = {
   showalbumart: window.GetProperty(     'ARTWORK: Show', true),
   artsize: window.GetProperty(          'ARTWORK: Size (px)', 60),
-	artrun: window.GetProperty(           'ARTWORK: Context Command', 'Run service/Google Album Artist + Album'), // Named Service in foo_run component.
+	artrun: getActionProperty('ARTWORK: Context Command', 'http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8', 'Run service/Google Album Artist + Album'),
   heart: window.GetProperty(            'BUTTONS: Heart Color (r,g,b,a)', '95,0,16,255'),
   btn_bg: window.GetProperty(           'BUTTONS: Background', false),
   btn_border: window.GetProperty(       'BUTTONS: Border', false),
@@ -1345,10 +1470,10 @@ const ppt = {
   textnormal: window.GetProperty(       'COLORS: Text Normal (r,g,b,a)', '160,160,160,255'),
   title_fsize: window.GetProperty(      'TEXT: Now Playing Line1 Size', 10),
   title: window.GetProperty(            'TEXT: Now Playing Line1 Format', '[%title%]'),
-  titlerun: window.GetProperty(         'TEXT: Title Context Command', 'Run service/Google Artist + Title'), 						// Named Service in foo_run component.
+  titlerun: getActionProperty('TEXT: Title Context Command', 'http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8', 'Run service/Google Artist + Title'),
   artist_fsize: window.GetProperty(     'TEXT: Now Playing Line2 Size', 9),
   artist: window.GetProperty(           'TEXT: Now Playing Line2 Format', '[%artist%]  \u2022  [%album%][  \u2022  %date%]'),//[%artist%]  \u2022  [%album%][  \u2022  $month(%last_played_enhanced%)-$day_of_month(%last_played_enhanced%)-$year(%last_played_enhanced%)]
-  artistrun: window.GetProperty(        'TEXT: Artist Context Command', 'Run service/Google Artist'), 						// Named Service in foo_run component.
+  artistrun: getActionProperty('TEXT: Artist Context Command', 'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8', 'Run service/Google Artist'),
   album_fsize: window.GetProperty(      'TEXT: Now Playing Line3 Size', 8),
   album: window.GetProperty(            'TEXT: Now Playing Line3 Format', '[%codec%[ %codec_profile%]][  •  %bitrate% kbs][  •  %filesize_natural%][  •  %play_count% $ifgreater(%play_count%,1,plays,play)][$if(%last_played_enhanced%,  •  Last: $month(%last_played_enhanced%)\'-\'$day_of_month(%last_played_enhanced%)\'-\'$right($year(%last_played_enhanced%),2),)]'),
   pb_len: window.GetProperty(           'TEXT: Playback Length Format', '[%playback_time_remaining%]'),
@@ -1362,7 +1487,7 @@ const ppt = {
   play_btn_count:                       7, // number of playback and shortcut control buttons under seekbar and volume bar.
   short_btn_count:                      5,
   save_chr: window.GetProperty(         'BUTTONS: Shortcut 4 Character', '\ue1cb'),
-  save_run: window.GetProperty(         'BUTTONS: Shortcut 4 Context Command', 'Run service/MP3 tag'),
+  save_run: getActionProperty('BUTTONS: Shortcut 4 Context Command', 'Mp3tag.exe /fp:"$directory_path(%path%)"', 'Run service/MP3 tag'),
   save_tt: window.GetProperty(          'BUTTONS: Shortcut 4 ToolTip', 'Run MP3 Tag'),
 };
 
@@ -1459,7 +1584,7 @@ const btnHandlers = {
   pref: function ()       { fb.ShowPreferences(); },
   dsp: function ()        { fb.RunMainMenuCommand('Playback/DSP Settings/Preferences'); },
   search: function ()     { fb.RunMainMenuCommand('Library/Facets'); },
-  save: function ()       { fb.RunContextCommand(ppt.save_run); },
+  save: function ()       { runPanelAction(ppt.save_run); },
   skip: function ()       { if (_cc("foo_skip")) { fb.RunMainMenuCommand('Playback/Skip tracks & use bookmarks'); } },
   vol: function ()        { fb.VolumeMute(); }
 };
@@ -1864,7 +1989,7 @@ function on_volume_change() {
 //   * `seekbar.lbtn_up()`
 //   * `volbar.lbtn_up()`
 // * If any of those handlers process the click, the function exits immediately.
-// * If the click occurred over the album art and album art display is enabled (`ppt.showalbumart`), it runs the configured album art context command (`ppt.artrun`).
+// * If the click occurred over the album art and album art display is enabled (`ppt.showalbumart`), it runs the configured album art action (`ppt.artrun`).
 // * If the click occurred over the title area while â€œnow playingâ€ mode is enabled, it runs the title context command (`ppt.titlerun`).
 // * If the click occurred over the artist area while â€œnow playingâ€ mode is enabled, it runs the artist context command (`ppt.artistrun`).
 // * Finally, it issues the Foobar2000 main menu command:
@@ -1881,18 +2006,18 @@ function on_mouse_lbtn_up(x, y, mask) {
     return;
   }
   if (overArt && ppt.showalbumart) {
-    fb.RunContextCommand(ppt.artrun);
+    runPanelAction(ppt.artrun);
   }
   if (overTitle && ppt.nowplaying) {
-			fb.RunContextCommand(ppt.titlerun);
+			runPanelAction(ppt.titlerun);
 	}
   if (overArtist && ppt.nowplaying) {
-			fb.RunContextCommand(ppt.artistrun);
+			runPanelAction(ppt.artistrun);
 	}
   if (overAlbum && ppt.nowplaying) {
-			fb.RunContextCommand(ppt.artrun);
+			runPanelAction('CONTEXT|Properties');
 	}
-  fb.RunMainMenuCommand('View/SHow Now Playing in playlist');
+  runPanelAction('MENU|View/Show now playing in playlist');
 }
 
 function on_mouse_rbtn_up(x, y) {
