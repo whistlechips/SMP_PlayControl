@@ -7,9 +7,9 @@ SMP_Playcontrol combines playback controls, seek/volume controls, track informat
 
 ## Current Version
 
-**2.0.54**
+**2.0.55**
 
-Version 2.0.54 corrects volume-bar geometry, using the actual interactive width for both the background and progress fill. It builds on the successfully tested 2.0.53 seekbar and time-label corrections and retains the Title Formatting, Last.fm authorization, and metadata initialization fixes from preceding versions.
+Version 2.0.55 introduces configurable native panel actions, allowing the four existing external-command properties to open websites or launch applications directly without requiring foo_run. It builds on the successfully tested 2.0.54 volume-bar and 2.0.53 seekbar fixes and retains the earlier Title Formatting, Last.fm authorization, and metadata initialization improvements.
 
 ## Features
 
@@ -101,6 +101,47 @@ For a thicker, handle-free seekbar, set the thickness to 10 and the handle size 
 
 No property keys or defaults have changed in 2.0.53 or 2.0.54; existing settings are retained.
 
+### External commands and panel actions
+
+The four existing action properties accept complete command strings with foobar2000 Title Formatting. Their property names have not changed. The values below are editable defaults, not fixed actions:
+
+| Property | Default value |
+| --- | --- |
+| `ARTWORK: Context Command` | `http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8` |
+| `TEXT: Title Context Command` | `http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8` |
+| `TEXT: Artist Context Command` | `http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8` |
+| `BUTTONS: Shortcut 4 Context Command` | `Mp3tag.exe /fp:"$directory_path(%path%)"` |
+
+The original foo_run Path strings can be pasted directly into the Properties dialog. Clicking the relevant artwork, Now Playing text or shortcut button evaluates the configured value using the playing track, or the focused track when stopped. Commands containing Title Formatting do not run if no track is available; static URLs and program launches can run without a track.
+
+When upgrading, only an action property that exactly matches its previous built-in foo_run service name is migrated to the corresponding native default. Custom property values are retained. To deliberately keep an old service, use the explicit `CONTEXT|` prefix. An empty value disables the corresponding action. Back up your panel properties before upgrading.
+
+#### Command formats
+
+- **Direct URL:** an HTTP or HTTPS URL, optionally containing Title Formatting. The resulting URL is opened in the default browser. The original foo_run URL is evaluated as written; it does not automatically encode metadata separately.
+- **Direct program command:** an `.exe` or `.com` filename followed by optional Title Formatting arguments. Enclose a program path containing spaces in double quotes.
+- **Explicit URL:** `URL|complete URL or TF template`.
+- **Encoded query:** `URLENC|literal URL prefix|Title Formatting expression|optional literal suffix`. The metadata result is URL-encoded, useful when tags contain characters such as ampersands, plus signs or hash signs.
+- **Explicit program:** `EXE|literal executable path|optional TF arguments`. The program path is independent of metadata.
+- **Context menu:** `CONTEXT|command name` (or the existing unprefixed foobar2000 context command).
+- **Main menu:** `MENU|command name`.
+
+Example encoded search:
+
+```text
+URLENC|https://www.google.com/search?q=|%artist% %title%|&ie=utf-8
+```
+
+Example with a fully qualified executable path (adjust it to match your installation):
+
+```text
+"C:\Program Files\Mp3tag\Mp3tag.exe" /fp:"$directory_path(%path%)"
+```
+
+The supplied Mp3tag default opens the containing directory, not just the current file. If Windows cannot locate `Mp3tag.exe`, enter its actual full executable path in the property.
+
+External actions are initiated through Windows ShellExecute on a mouse click; nothing is launched when properties are loaded. Use only trusted commands, and avoid sending track metadata to command interpreters. An existing custom foo_run context service still needs that component until you replace its value with a native action.
+
 ## Project Structure
 
 The current project is intentionally small:
@@ -128,6 +169,14 @@ Development follows an incremental approach:
 The Git repository preserves the historical project record while the current `main` branch is being brought up to date with the consolidated 2.x implementation.
 
 ## Version History
+
+### 2.0.55
+
+- Added a shared native action dispatcher for the artwork, title, artist, album line, and Shortcut 4 controls.
+- Accepted existing foo_run-style URL and executable command strings directly in the unchanged action properties, with full foobar2000 Title Formatting for URLs and arguments.
+- Added explicit URL, encoded-query, executable, context-menu, and main-menu forms, and guarded missing metadata, blank actions and launch failures.
+- Migrated only the four exact previous built-in foo_run service defaults; preserved custom property values and existing context menu support.
+- Used Windows ShellExecute for external actions without requiring foo_run, while preserving the tested 2.0.54 playback and volume-bar behavior.
 
 ### 2.0.54
 
