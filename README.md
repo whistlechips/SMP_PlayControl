@@ -7,9 +7,9 @@ SMP_Playcontrol combines playback controls, seek/volume controls, track informat
 
 ## Current Version
 
-**2.0.55**
+**2.0.56**
 
-Version 2.0.55 introduces configurable native panel actions, allowing the four existing external-command properties to open websites or launch applications directly without requiring foo_run. It builds on the successfully tested 2.0.54 volume-bar and 2.0.53 seekbar fixes and retains the earlier Title Formatting, Last.fm authorization, and metadata initialization improvements.
+Version 2.0.56 completes the centralization of foobar2000 menu-command execution through runPanelAction(). It retains the successfully tested 2.0.55 native external-command support without foo_run, the 2.0.54 volume-bar and 2.0.53 seekbar fixes, and earlier Title Formatting, Last.fm authorization, and metadata initialization improvements.
 
 ## Features
 
@@ -169,6 +169,12 @@ Development follows an incremental approach:
 The Git repository preserves the historical project record while the current `main` branch is being brought up to date with the consolidated 2.x implementation.
 
 ## Version History
+
+### 2.0.56
+
+- Routed the remaining five direct main-menu command callers (rewind, fast-forward, DSP preferences, Facets, and skip tracks/bookmarks) through the existing `runPanelAction('MENU|...')` dispatcher.
+- Retained native foobar2000 menu API calls only inside the dispatcher, avoiding recursive calls.
+- Preserved the exact command strings, existing foo_skip component check, configurable properties, external-command support, and playback functionality.
 
 ### 2.0.55
 

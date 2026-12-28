@@ -2,7 +2,7 @@
 
 window.DefineScript('PlayControl', {
     author: 'TheQwertiest / @marc2003 / @Br3tt / T.P Wang / whistlechips / OpenAI',
-    version: '2.0.55',
+    version: '2.0.56',
     options: {
         grab_focus: true
     }
@@ -331,21 +331,10 @@ function _run() {
 
 // -----------------------------------------------------------------------------
 // Configurable panel actions (external commands, URLs and foobar2000 commands).
-// Only the previous built-in service defaults are migrated; custom values stay.
+// Read the configured action unchanged, using its default when not yet set.
 // -----------------------------------------------------------------------------
-function getActionProperty(name, defaultValue, legacyValue) {
-    const value = window.GetProperty(name, defaultValue);
-
-    if (value === legacyValue) {
-        try {
-            window.SetProperty(name, defaultValue);
-        } catch (e) {
-            console.log(N, 'Unable to save updated action property:', name, String(e));
-        }
-        return defaultValue;
-    }
-
-    return value;
+function getActionProperty(name, defaultValue) {
+    return window.GetProperty(name, defaultValue);
 }
 
 // Resolve metadata at the time of the click. Don't use a stale handle when
@@ -1622,7 +1611,7 @@ function on_notify_data(name, data) {
 const ppt = {
     showalbumart: window.GetProperty('ARTWORK: Show', true),
     artsize: window.GetProperty('ARTWORK: Size (px)', 60),
-    artrun: getActionProperty('ARTWORK: Context Command', 'http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8', 'Run service/Google Album Artist + Album'),
+    artrun: getActionProperty('ARTWORK: Context Command', 'http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8'),
     heart: window.GetProperty('BUTTONS: Heart Color (r,g,b,a)', '95,0,16,255'),
     btn_bg: window.GetProperty('BUTTONS: Background', false),
     btn_border: window.GetProperty('BUTTONS: Border', false),
@@ -1640,12 +1629,13 @@ const ppt = {
     textnormal: window.GetProperty('COLORS: Text Normal (r,g,b,a)', '160,160,160,255'),
     title_fsize: window.GetProperty('TEXT: Now Playing Line1 Size', 10),
     title: window.GetProperty('TEXT: Now Playing Line1 Format', '[%title%]'),
-    titlerun: getActionProperty('TEXT: Title Context Command', 'http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8', 'Run service/Google Artist + Title'),
+    titlerun: getActionProperty('TEXT: Title Context Command', 'http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8'),
     artist_fsize: window.GetProperty('TEXT: Now Playing Line2 Size', 9),
     artist: window.GetProperty('TEXT: Now Playing Line2 Format', '[%artist%]  \u2022  [%album%][  \u2022  %date%]'), //[%artist%]  \u2022  [%album%][  \u2022  $month(%last_played_enhanced%)-$day_of_month(%last_played_enhanced%)-$year(%last_played_enhanced%)]
-    artistrun: getActionProperty('TEXT: Artist Context Command', 'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8', 'Run service/Google Artist'),
+    artistrun: getActionProperty('TEXT: Artist Context Command', 'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8'),
     album_fsize: window.GetProperty('TEXT: Now Playing Line3 Size', 8),
     album: window.GetProperty('TEXT: Now Playing Line3 Format', '[%codec%[ %codec_profile%]][  •  %bitrate% kbs][  •  %filesize_natural%][  •  %play_count% $ifgreater(%play_count%,1,plays,play)][$if(%last_played_enhanced%,  •  Last: $month(%last_played_enhanced%)\'-\'$day_of_month(%last_played_enhanced%)\'-\'$right($year(%last_played_enhanced%),2),)]'),
+    albumrun: getActionProperty('TEXT: Album Context Command', 'http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8'),
     pb_len: window.GetProperty('TEXT: Playback Length Format', '[%playback_time_remaining%]'),
     pb_time: window.GetProperty('TEXT: Playback Time Format', '[%playback_time%] '),
     showwallpaper: window.GetProperty('WALLPAPER: Show', false),
@@ -1657,7 +1647,7 @@ const ppt = {
     play_btn_count: 7, // number of playback and shortcut control buttons under seekbar and volume bar.
     short_btn_count: 5,
     save_chr: window.GetProperty('BUTTONS: Shortcut 4 Character', '\ue1cb'),
-    save_run: getActionProperty('BUTTONS: Shortcut 4 Context Command', 'Mp3tag.exe /fp:"$directory_path(%path%)"', 'Run service/MP3 tag'),
+    save_run: getActionProperty('BUTTONS: Shortcut 4 Context Command', 'Mp3tag.exe /fp:"$directory_path(%path%)"'),
     save_tt: window.GetProperty('BUTTONS: Shortcut 4 ToolTip', 'Run MP3 Tag'),
 };
 
@@ -1779,13 +1769,13 @@ const btnHandlers = {
         fb.Prev();
     },
     rwind: function () {
-        fb.RunMainMenuCommand('Playback/Seek/Back by 10 seconds');
+        runPanelAction('MENU|Playback/Seek/Back by 10 seconds');
     },
     playPause: function () {
         fb.PlayOrPause();
     },
     ffwd: function () {
-        fb.RunMainMenuCommand('Playback/Seek/Ahead by 30 seconds');
+        runPanelAction('MENU|Playback/Seek/Ahead by 30 seconds');
     },
     next: function () {
         fb.Next();
@@ -1798,17 +1788,17 @@ const btnHandlers = {
         fb.ShowPreferences();
     },
     dsp: function () {
-        fb.RunMainMenuCommand('Playback/DSP Settings/Preferences');
+        runPanelAction('MENU|Playback/DSP Settings/Preferences');
     },
     search: function () {
-        fb.RunMainMenuCommand('Library/Facets');
+        runPanelAction('MENU|Library/Facets');
     },
     save: function () {
         runPanelAction(ppt.save_run);
     },
     skip: function () {
         if (_cc("foo_skip")) {
-            fb.RunMainMenuCommand('Playback/Skip tracks & use bookmarks');
+            runPanelAction('MENU|Playback/Skip tracks & use bookmarks');
         }
     },
     vol: function () {
@@ -2218,6 +2208,7 @@ function on_volume_change() {
 // * If the click occurred over the album art and album art display is enabled (`ppt.showalbumart`), it runs the configured album art action (`ppt.artrun`).
 // * If the click occurred over the title area while â€œnow playingâ€ mode is enabled, it runs the title context command (`ppt.titlerun`).
 // * If the click occurred over the artist area while â€œnow playingâ€ mode is enabled, it runs the artist context command (`ppt.artistrun`).
+// * If the click occurred over the album text line while Now Playing mode is enabled, it runs the configured album action (`ppt.albumrun`).
 // * Finally, it issues the Foobar2000 main menu command:
 //   * `View/Highlight Now Playing`
 // -----------------------------------------------------------------------------
@@ -2241,7 +2232,7 @@ function on_mouse_lbtn_up(x, y, mask) {
         runPanelAction(ppt.artistrun);
     }
     if (overAlbum && ppt.nowplaying) {
-        runPanelAction('CONTEXT|Properties');
+        runPanelAction(ppt.albumrun);
     }
     runPanelAction('MENU|View/Show now playing in playlist');
 }
