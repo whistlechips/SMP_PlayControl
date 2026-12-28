@@ -7,9 +7,9 @@ SMP_Playcontrol combines playback controls, seek/volume controls, track informat
 
 ## Current Version
 
-**2.0.57**
+**2.0.59**
 
-Version 2.0.57 fixes the default Now Playing Line 3 bullet encoding and adds a built-in, text-only **Help / Documentation** menu item. It retains the 2.0.56 centralized action dispatcher, native external-command support without foo_run, seekbar and volume-bar fixes, Title Formatting support, Last.fm integration, and metadata initialization improvements.
+Version 2.0.59 upgrades the embedded **Help / Documentation** to a self-contained HTML dialog with section navigation, searchable help text, selectable command examples, and a plain-text fallback. It retains the 2.0.58 Now Playing command property names and all existing playback, Title Formatting, native actions without foo_run, and Last.fm functionality.
 
 ## Features
 
@@ -93,7 +93,16 @@ Customized properties can be exported/imported through the normal Spider Monkey 
 
 ### Help / Documentation
 
-Right-click the panel (outside the Last.fm heart) and choose **Help / Documentation** to open the text-only guide embedded in `SMP_Playcontrol.js`. No additional help file, browser, or component is required. The existing resource links, panel configuration commands, and Last.fm-specific right-click menu remain available.
+Right-click the panel (outside the Last.fm heart) and choose **Help / Documentation** to open the guide embedded in `SMP_Playcontrol.js`. The guide is rendered by Spider Monkey Panel's `utils.ShowHtmlDialog()` in a centered, resizable window (initial size 900 x 700).
+
+- Select a topic from the table of contents to jump directly to its section.
+- Enter a word, property name, or command syntax in the search box to filter the matching sections; use Clear search to restore all topics.
+- Select and copy text and formatted command examples using the standard text selection and context menu.
+- Close the dialog using its Close button or Windows title-bar close control.
+
+The HTML, CSS, browser JavaScript, and documentation are all included in the single script. No external help file, external browser window, network access, or additional component is required. The existing resource links, panel configuration commands, and Last.fm-specific right-click menu remain available.
+
+**Compatibility:** Spider Monkey Panel 1.6.1 uses the installed non-Edge Internet Explorer rendering engine for HTML dialogs. The guide uses IE-compatible CSS and browser JavaScript rather than modern browser APIs. The dialog is modal; close it to return to the panel. If opening the HTML dialog throws an error, the original plain-text popup is displayed instead.
 
 The guide covers playback and shortcuts, property syntax, colors, seekbar/volume settings, Title Formatting, inline text colors, all five configurable actions, wallpaper, and Last.fm.
 
@@ -130,10 +139,12 @@ The five action properties accept complete command strings with foobar2000 Title
 | Property | Default value |
 | --- | --- |
 | `ARTWORK: Context Command` | `http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8` |
-| `TEXT: Title Context Command` | `http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8` |
-| `TEXT: Artist Context Command` | `http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8` |
-| `TEXT: Album Context Command` | `http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8` |
+| `TEXT: Now Playing Line1 Command` | `http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8` |
+| `TEXT: Now Playing Line2 Command` | `http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8` |
+| `TEXT: Now Playing Line3 Command` | `http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8` |
 | `BUTTONS: Shortcut 4 Context Command` | `Mp3tag.exe /fp:"$directory_path(%path%)"` |
+
+If upgrading from 2.0.57 or earlier, copy any customized values from the former Title, Artist and Album Context Command properties into the corresponding Now Playing Line1, Line2 and Line3 Command properties. Renaming property keys does not automatically transfer saved values.
 
 The original foo_run Path strings can be pasted directly into the Properties dialog. Clicking the relevant artwork, Now Playing text or shortcut button evaluates the configured value using the playing track, or the focused track when stopped. Commands containing Title Formatting do not run if no track is available; static URLs and program launches can run without a track.
 
@@ -192,6 +203,21 @@ Development follows an incremental approach:
 The Git repository preserves the historical project record while the current `main` branch is being brought up to date with the consolidated 2.x implementation.
 
 ## Version History
+
+### 2.0.59
+
+- Rendered the existing embedded HELP sections using `utils.ShowHtmlDialog()`, with an IE-compatible, self-contained HTML layout.
+- Added a clickable table of contents, case-insensitive section search, highlighted command examples, selectable text, and a resizable dialog.
+- Escaped HTML-sensitive text and non-ASCII characters to preserve literal Title Formatting syntax, URL ampersands, and Unicode bullets.
+- Retained the plain-text popup as a fallback when the HTML dialog cannot be opened.
+- Preserved all property names, defaults, existing context menus, action dispatch, and playback functionality from 2.0.58.
+
+### 2.0.58
+
+- Renamed the three Now Playing action properties to `TEXT: Now Playing Line1 Command`, `TEXT: Now Playing Line2 Command`, and `TEXT: Now Playing Line3 Command`.
+- Updated the embedded Help / Documentation and the README property table to match the new names.
+- Preserved the internal action variables, default command strings and existing action dispatcher.
+- Existing customized values under the former names must be copied manually to the new properties; no automatic migration is performed.
 
 ### 2.0.57
 

@@ -2,7 +2,7 @@
 
 window.DefineScript('PlayControl', {
     author: 'TheQwertiest / @marc2003 / @Br3tt / T.P Wang / whistlechips / OpenAI',
-    version: '2.0.57',
+    version: '2.0.59',
     options: {
         grab_focus: true
     }
@@ -249,7 +249,7 @@ function _jsonParse(value) {
     }
 }
 
-// Embedded, text-only help. Keep the documented property syntax in sync with
+// Embedded help content. Keep the documented property syntax in sync with
 // the property definitions and runPanelAction() below.
 const HELP = {
     title: 'SMP_PlayControl - Help / Documentation',
@@ -258,7 +258,7 @@ const HELP = {
             title: 'Overview',
             text: [
                 'PlayControl combines playback controls, seek and volume bars, album artwork, Now Playing text, shortcuts, wallpaper, and Last.fm integration.',
-                'Right-click anywhere except the Last.fm heart to open the panel menu. Choose Panel properties... to customize the panel. Help / Documentation opens this built-in guide without an external document or browser.',
+                'Right-click anywhere except the Last.fm heart to open the panel menu. Choose Panel properties... to customize the panel. Help / Documentation opens this built-in HTML guide with a table of contents and search. No external document or browser is needed. If the HTML dialog cannot open, the text-only guide is used instead.',
                 'Back up your customized properties before using Clear. Clear restores the built-in defaults.'
             ].join('\n')
         },
@@ -322,7 +322,7 @@ const HELP = {
                 'All three formats are independently editable Title Formatting expressions. Missing metadata can be omitted using optional brackets.',
                 'TEXT: Playback Time Format - default [%playback_time%].',
                 'TEXT: Playback Length Format - default [%playback_time_remaining%]; use [%length%] for total duration.',
-                'TEXT: Title Context Command, TEXT: Artist Context Command and TEXT: Album Context Command correspond to clicks on Lines 1, 2 and 3 respectively.'
+                'TEXT: Now Playing Line1 Command, TEXT: Now Playing Line2 Command and TEXT: Now Playing Line3 Command correspond to clicks on Lines 1, 2 and 3 respectively.'
             ].join('\n')
         },
         {
@@ -358,13 +358,13 @@ const HELP = {
                 'ARTWORK: Context Command (artwork click)',
                 'http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8',
                 '',
-                'TEXT: Title Context Command (Line 1 click)',
+                'TEXT: Now Playing Line1 Command (Line 1 click)',
                 'http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8',
                 '',
-                'TEXT: Artist Context Command (Line 2 click)',
+                'TEXT: Now Playing Line2 Command (Line 2 click)',
                 'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8',
                 '',
-                'TEXT: Album Context Command (Line 3 click)',
+                'TEXT: Now Playing Line3 Command (Line 3 click)',
                 'http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8',
                 '',
                 'BUTTONS: Shortcut 4 Context Command (Shortcut 4 click)',
@@ -404,12 +404,187 @@ const HELP = {
     ]
 };
 
-function showHelp() {
+// Escape documentation as text, including literal TF syntax and command URLs.
+// Keep HTML source ASCII-safe where possible, including the Unicode bullet.
+function escapeHelpHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/[^\x00-\x7f]/g, function (ch) {
+            return '&#' + ch.charCodeAt(0) + ';';
+        });
+}
+
+function showTextHelp() {
     const text = HELP.sections.map(function (section) {
         return section.title.toUpperCase() + '\n' + section.text;
     }).join('\n\n');
     fb.ShowPopupMessage(text, HELP.title);
 }
+
+function buildHelpHtml() {
+    const navigation = HELP.sections.map(function (section, index) {
+        return '<li id="nav-' + index + '"><a href="#section-' + index +
+            '" onclick="return goToSection(' + index + ');">' +
+            escapeHelpHtml(section.title) + '</a></li>';
+    }).join('');
+
+    const content = HELP.sections.map(function (section, index) {
+        const paragraphs = section.text.split('\n').map(function (line) {
+            if (!line)
+                return '<div class="space"></div>';
+            // Render standalone command examples distinctly, without changing
+            // their text or making the commands executable or clickable.
+            const isCommand = /^(?:https?:\/\/|URL(?:ENC)?\||EXE\||CONTEXT\||MENU\||Mp3tag\.exe\s|Example: \$rgb)/i.test(line);
+            return '<div class="' + (isCommand ? 'code' : 'paragraph') + '">' +
+                escapeHelpHtml(line) + '</div>';
+        }).join('');
+
+        return '<div class="help-section" id="section-' + index + '">' +
+            '<h2>' + escapeHelpHtml(section.title) + '</h2>' +
+            '<div class="section-text">' + paragraphs + '</div></div>';
+    }).join('');
+
+    // The dialog runs in the installed Internet Explorer engine, not SMP's
+    // SpiderMonkey engine. Use ordinary CSS and ES5-compatible browser JS.
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta charset="UTF-8">
+<title>${escapeHelpHtml(HELP.title)}</title>
+<style>
+html, body { height: 100%; margin: 0; padding: 0; }
+body { font: 13px/1.55 "Segoe UI", Arial, sans-serif; color: #28313b; background: #fff; }
+#header { position: absolute; top: 0; left: 0; right: 0; height: 58px; padding: 0 18px; background: #26374b; color: #fff; }
+#header h1 { font-size: 19px; font-weight: normal; line-height: 58px; margin: 0; }
+#navigation { position: absolute; top: 58px; bottom: 44px; left: 0; width: 226px; overflow: auto; background: #f3f5f7; border-right: 1px solid #d7dfe6; }
+#navigation h2 { color: #4a5b6b; font-size: 12px; text-transform: uppercase; font-weight: bold; margin: 16px 14px 8px; }
+#navigation ul { list-style: none; margin: 0; padding: 0 8px 16px; }
+#navigation a { display: block; color: #31475c; text-decoration: none; padding: 7px 9px; border: 1px solid transparent; }
+#navigation a:hover, #navigation a:focus { background: #fff; border-color: #c8d5df; text-decoration: underline; }
+#search-tools { margin: 14px; }
+#search-tools label { display: block; color: #4a5b6b; font-size: 12px; font-weight: bold; margin: 0 0 5px; }
+#help-search { display: block; box-sizing: border-box; width: 100%; height: 29px; padding: 4px 6px; margin: 0 0 6px; font: inherit; border: 1px solid #b7c5d0; background: #fff; color: #28313b; }
+button { font: inherit; cursor: pointer; padding: 4px 12px; border: 1px solid #aebbc6; background: #fff; color: #25394c; }
+button:hover, button:focus { background: #e3ebf1; }
+#main { position: absolute; top: 58px; bottom: 44px; left: 227px; right: 0; overflow: auto; padding: 0 22px 24px; }
+.help-section { padding: 14px 0 18px; }
+.help-section h2 { font-size: 18px; font-weight: normal; color: #294a67; margin: 0 0 12px; padding: 0 0 6px; border-bottom: 1px solid #d9e2e9; }
+.paragraph { margin: 0 0 8px; white-space: pre-wrap; word-wrap: break-word; }
+.code { margin: 6px 0 10px; padding: 8px 10px; color: #263c52; background: #f0f4f7; border-left: 3px solid #829cb3; font: 12px/1.5 Consolas, "Courier New", monospace; white-space: pre-wrap; word-wrap: break-word; }
+.space { height: 7px; }
+#no-results { display: none; margin: 24px 0; color: #657585; }
+#footer { position: absolute; bottom: 0; left: 0; right: 0; height: 43px; border-top: 1px solid #d7dfe6; background: #f3f5f7; }
+#status { position: absolute; top: 12px; left: 15px; right: 95px; color: #4a5b6b; font-size: 12px; }
+#close-help { position: absolute; top: 7px; right: 13px; }
+@media screen and (max-width: 660px) {
+    #header h1 { font-size: 16px; }
+    #navigation { width: 180px; }
+    #main { left: 181px; padding-left: 14px; padding-right: 14px; }
+}
+@media screen and (max-width: 430px) {
+    #navigation { width: auto; right: 0; height: 180px; bottom: auto; border-right: 0; border-bottom: 1px solid #d7dfe6; }
+    #main { top: 239px; left: 0; }
+    #header h1 { font-size: 14px; }
+}
+</style>
+</head>
+<body>
+<div id="header"><h1>${escapeHelpHtml(HELP.title)}</h1></div>
+<div id="navigation">
+    <div id="search-tools" style="display:none">
+        <label for="help-search">Search documentation</label>
+        <input type="text" id="help-search" autocomplete="off">
+        <button type="button" id="clear-search">Clear search</button>
+    </div>
+    <h2>Contents</h2>
+    <ul>${navigation}</ul>
+</div>
+<div id="main">
+    <div id="no-results">No matching sections. Try a different word or clear the search.</div>
+    ${content}
+</div>
+<div id="footer">
+    <span id="status">${HELP.sections.length} sections</span>
+    <button type="button" id="close-help" onclick="window.close();">Close</button>
+</div>
+<script type="text/javascript">
+(function () {
+    var count = ${HELP.sections.length};
+    var search = document.getElementById('help-search');
+    var main = document.getElementById('main');
+    var sections = [];
+    var links = [];
+    var texts = [];
+    var i;
+    function setText(element, value) {
+        if (typeof element.textContent !== 'undefined') {
+            element.textContent = value;
+        } else {
+            element.innerText = value;
+        }
+    }
+    // Cache the original text before hiding sections; IE innerText can differ
+    // for hidden elements. No external libraries or network requests.
+    for (i = 0; i < count; i++) {
+        sections[i] = document.getElementById('section-' + i);
+        links[i] = document.getElementById('nav-' + i);
+        texts[i] = (sections[i].textContent || sections[i].innerText || '').toLowerCase();
+    }
+    function filterSections() {
+        var query = search.value.replace(/^\\s+|\\s+$/g, '').toLowerCase();
+        var matches = 0;
+        var n;
+        for (n = 0; n < count; n++) {
+            var show = !query || texts[n].indexOf(query) !== -1;
+            sections[n].style.display = show ? '' : 'none';
+            links[n].style.display = show ? '' : 'none';
+            if (show) matches++;
+        }
+        document.getElementById('no-results').style.display = matches ? 'none' : 'block';
+        setText(document.getElementById('status'), query ?
+            matches + ' of ' + count + ' sections' : count + ' sections');
+        main.scrollTop = 0;
+    }
+    window.goToSection = function (index) {
+        if (!sections[index]) return true;
+        main.scrollTop = sections[index].offsetTop;
+        return false;
+    };
+    search.onkeyup = filterSections;
+    search.oninput = filterSections;
+    search.onchange = filterSections;
+    document.getElementById('clear-search').onclick = function () {
+        search.value = '';
+        filterSections();
+        search.focus();
+    };
+    document.getElementById('search-tools').style.display = 'block';
+}());
+</script>
+</body>
+</html>`;
+}
+
+function showHelp() {
+    try {
+        utils.ShowHtmlDialog(0, buildHelpHtml(), {
+            width: 900,
+            height: 700,
+            center: true,
+            resizable: true,
+            selection: true,
+            context_menu: true,
+            scroll: true
+        });
+    } catch (e) {
+        console.log(N, 'HTML help unavailable:', String(e));
+        showTextHelp();
+    }
+}
+
 
 function _help(x, y, flags) {
     let m = window.CreatePopupMenu();
@@ -1796,13 +1971,13 @@ const ppt = {
     textnormal: window.GetProperty('COLORS: Text Normal (r,g,b,a)', '160,160,160,255'),
     title_fsize: window.GetProperty('TEXT: Now Playing Line1 Size', 10),
     title: window.GetProperty('TEXT: Now Playing Line1 Format', '[%title%]'),
-    titlerun: getActionProperty('TEXT: Title Context Command', 'http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8'),
+    titlerun:   getActionProperty('TEXT: Now Playing Line1 Command', 'http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8'),
     artist_fsize: window.GetProperty('TEXT: Now Playing Line2 Size', 9),
     artist: window.GetProperty('TEXT: Now Playing Line2 Format', '[%artist%]  \u2022  [%album%][  \u2022  %date%]'), //[%artist%]  \u2022  [%album%][  \u2022  $month(%last_played_enhanced%)-$day_of_month(%last_played_enhanced%)-$year(%last_played_enhanced%)]
-    artistrun: getActionProperty('TEXT: Artist Context Command', 'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8'),
+    artistrun:  getActionProperty('TEXT: Now Playing Line2 Command', 'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8'),
     album_fsize: window.GetProperty('TEXT: Now Playing Line3 Size', 8),
     album: window.GetProperty('TEXT: Now Playing Line3 Format', '[%codec%[ %codec_profile%]][  \u2022  %bitrate% kbs][  \u2022  %filesize_natural%][  \u2022  %play_count% $ifgreater(%play_count%,1,plays,play)][$if(%last_played_enhanced%,  \u2022  Last: $month(%last_played_enhanced%)\'-\'$day_of_month(%last_played_enhanced%)\'-\'$right($year(%last_played_enhanced%),2),)]'),
-    albumrun: getActionProperty('TEXT: Album Context Command', 'http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8'),
+    albumrun:   getActionProperty('TEXT: Now Playing Line3 Command', 'http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8'),
     pb_len: window.GetProperty('TEXT: Playback Length Format', '[%playback_time_remaining%]'),
     pb_time: window.GetProperty('TEXT: Playback Time Format', '[%playback_time%] '),
     showwallpaper: window.GetProperty('WALLPAPER: Show', false),
