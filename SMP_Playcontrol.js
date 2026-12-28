@@ -1,8 +1,8 @@
-'use strict';
+﻿'use strict';
 
 window.DefineScript('PlayControl', {
     author: 'TheQwertiest / @marc2003 / @Br3tt / T.P Wang / whistlechips / OpenAI',
-    version: '2.0.56',
+    version: '2.0.57',
     options: {
         grab_focus: true
     }
@@ -249,9 +249,173 @@ function _jsonParse(value) {
     }
 }
 
+// Embedded, text-only help. Keep the documented property syntax in sync with
+// the property definitions and runPanelAction() below.
+const HELP = {
+    title: 'SMP_PlayControl - Help / Documentation',
+    sections: [
+        {
+            title: 'Overview',
+            text: [
+                'PlayControl combines playback controls, seek and volume bars, album artwork, Now Playing text, shortcuts, wallpaper, and Last.fm integration.',
+                'Right-click anywhere except the Last.fm heart to open the panel menu. Choose Panel properties... to customize the panel. Help / Documentation opens this built-in guide without an external document or browser.',
+                'Back up your customized properties before using Clear. Clear restores the built-in defaults.'
+            ].join('\n')
+        },
+        {
+            title: 'Playback and shortcuts',
+            text: [
+                'The playback buttons provide Love / Unlove, Previous Track, Rewind (10 seconds), Play / Pause, Fast Forward (30 seconds), Next Track, and playback order.',
+                'Click the playback-order button to cycle through Default, Repeat (Playlist), Repeat (Track), Random, Shuffle (tracks), Shuffle (albums), and Shuffle (folders).',
+                'Click or drag the seekbar to change playback position. Scroll over the seekbar to seek; elsewhere, the wheel adjusts volume. Click or drag the volume bar to adjust volume, or click the speaker button to mute / unmute.',
+                'Additional shortcuts open Preferences, DSP Preferences, Facets (if available), the configurable Shortcut 4, and the foo_skip toggle (if installed).',
+                'Click artwork or a Now Playing line to execute its configured action. The panel also retains its Show now playing in playlist behavior.'
+            ].join('\n')
+        },
+        {
+            title: 'Property Syntax',
+            text: [
+                'Enter property values directly in Panel properties...; do not use JavaScript string quotes around an entire value.',
+                'Boolean settings: true or false. Numeric settings: enter the number without units.',
+                'Color settings: R,G,B or R,G,B,A (0-255 per channel). Example: 200,97,44,255. Hyphen-separated RGB(A) and six-digit hex (e.g. #C8612C) are also supported. Alpha 0 is transparent; 255 is opaque. RGB and hex default to opaque.',
+                'Title Formatting: use foobar2000 fields and functions, e.g. [%title%], [%artist%], [%album%], [%date%], $if(), $if2(), $max(), $min(), and $ifgreater(). Square brackets suppress optional text when its metadata is missing.',
+                'The three Now Playing formats also support inline $rgb(r,g,b) and $rgb() to restore the normal / hover color.',
+                'Example: $rgb(200,97,44)[%artist%]$rgb()[  \u2022  %album%]',
+                'Keep each expression between $rgb() controls complete. Do not split a bracketed expression or function argument across color markers. The three RGB arguments are literal integers from 0 to 255.',
+                'Use the actual bullet character (\u2022) in Title Formatting properties, not the JavaScript source escape. The built-in defaults use Unicode escapes in the script so clearing properties restores the correct bullet.'
+            ].join('\n')
+        },
+        {
+            title: 'Artwork, buttons and colors',
+            text: [
+                'ARTWORK: Show - enables album artwork.',
+                'ARTWORK: Size (px) - preferred square size (default 60); the panel must be tall enough.',
+                'ARTWORK: Context Command - action when clicking artwork.',
+                'BUTTONS: Size (20-40px) - button size (default 32).',
+                'BUTTONS: Background / BUTTONS: Border - enable button backgrounds and borders.',
+                'BUTTONS: Background Alpha - 0-255 (default 96); opacity of button backgrounds and borders.',
+                'BUTTONS: Heart Color (r,g,b,a) - loved-track heart color.',
+                'BUTTONS: Shortcut 4 Character - a glyph from Segoe Fluent Icons; enter the actual character.',
+                'BUTTONS: Shortcut 4 ToolTip - text displayed when hovering over Shortcut 4.',
+                'BUTTONS: Shortcut 4 Context Command - editable action for Shortcut 4.',
+                'COLORS: Panel Background (r,g,b,a), COLORS: Seekbar Progress (r,g,b,a), COLORS: Text Normal (r,g,b,a), COLORS: Text Highlight (r,g,b,a) - customize the panel, bar fill and normal / hovered text colors.',
+                'PANEL: Border - toggles the panel outline.'
+            ].join('\n')
+        },
+        {
+            title: 'Seekbar and volume bar',
+            text: [
+                'SEEKBAR: Thickness (px) - shared bar thickness, rounded to an even pixel value (default 6).',
+                'SEEKBAR: Handle Size (px) - shared handle diameter (default 12); limited to twice the bar thickness. Set to 0 to hide both handles.',
+                'SEEKBAR: Border - toggles the bar outlines.',
+                'For thicker handle-free bars, try Thickness = 10 and Handle Size = 0. Clicking and dragging still work.'
+            ].join('\n')
+        },
+        {
+            title: 'Now Playing text and time',
+            text: [
+                'TEXT: Now Playing - enables the three metadata lines.',
+                'TEXT: Font - installed font name (default Roboto; Segoe UI fallback). TEXT: Font Size Tooltip - tooltip font size (default 7).',
+                'TEXT: Now Playing Line1 Format / Size - default title, size 10.',
+                'TEXT: Now Playing Line2 Format / Size - default artist, album and date, size 9.',
+                'TEXT: Now Playing Line3 Format / Size - default codec, bitrate, file size, play count and last played date, size 8.',
+                'All three formats are independently editable Title Formatting expressions. Missing metadata can be omitted using optional brackets.',
+                'TEXT: Playback Time Format - default [%playback_time%].',
+                'TEXT: Playback Length Format - default [%playback_time_remaining%]; use [%length%] for total duration.',
+                'TEXT: Title Context Command, TEXT: Artist Context Command and TEXT: Album Context Command correspond to clicks on Lines 1, 2 and 3 respectively.'
+            ].join('\n')
+        },
+        {
+            title: 'External commands and panel actions',
+            text: [
+                'All five action properties accept the following syntax without requiring foo_run. Paste the whole command as the property value.',
+                'Direct HTTP / HTTPS URL or TF template: http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8',
+                'Direct executable command: Mp3tag.exe /fp:"$directory_path(%path%)"',
+                'URL|complete URL or Title Formatting template',
+                'URLENC|literal URL prefix|TF query value|optional literal suffix',
+                'EXE|literal executable path|optional TF arguments',
+                'CONTEXT|foobar2000 context menu command (an unprefixed context command is also accepted)',
+                'MENU|foobar2000 main menu command',
+                '',
+                'Examples:',
+                'URL|https://www.google.com/search?q=%artist%',
+                'URLENC|https://www.google.com/search?q=|%artist% %album%|&ie=utf-8',
+                'EXE|Mp3tag.exe|/fp:"$directory_path(%path%)"',
+                'CONTEXT|Properties',
+                'MENU|View/Show now playing in playlist',
+                '',
+                'Direct URLs are evaluated as written; URLENC percent-encodes only the query value, preserving the literal prefix and suffix. Do not include extra pipe separators in the URLENC fields.',
+                'Use double quotes around a direct executable path containing spaces, or use EXE| to specify the path separately. For example: "C:\\Program Files\\Mp3tag\\Mp3tag.exe" /fp:"$directory_path(%path%)". Adjust the path to your installation.',
+                'The program path is fixed by the property; only its arguments are Title Formatted. Mp3tag opens the containing directory with the supplied default.',
+                'Title Formatting in URLs and executable arguments uses the playing track, or the focused track when stopped. A track-dependent action is skipped if no metadata handle is available. Static URLs and programs can run without a track.',
+                'Blank values disable their corresponding action. Existing custom values are retained; old foo_run service names are not automatically converted. An old service can still be used as a context command if its component remains installed.',
+                'Only trusted actions should be configured. Actions execute when clicked, not when the panel loads. Check the foobar2000 Console if an action fails.'
+            ].join('\n')
+        },
+        {
+            title: 'Default action properties',
+            text: [
+                'ARTWORK: Context Command (artwork click)',
+                'http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8',
+                '',
+                'TEXT: Title Context Command (Line 1 click)',
+                'http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8',
+                '',
+                'TEXT: Artist Context Command (Line 2 click)',
+                'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8',
+                '',
+                'TEXT: Album Context Command (Line 3 click)',
+                'http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8',
+                '',
+                'BUTTONS: Shortcut 4 Context Command (Shortcut 4 click)',
+                'Mp3tag.exe /fp:"$directory_path(%path%)"',
+                '',
+                'These are editable defaults, not hard-coded button actions.'
+            ].join('\n')
+        },
+        {
+            title: 'Wallpaper',
+            text: [
+                'WALLPAPER: Show - enables the background image.',
+                'WALLPAPER: Mode (0: Internal 1: External) - 0 uses front-cover artwork from the focused item; 1 uses the external path.',
+                'WALLPAPER: Default Path - image filename, path pattern, or Title Formatting expression evaluated for the external image.',
+                'WALLPAPER: Alpha - panel background overlay opacity (0-255; default 224). Higher values obscure more of the image.',
+                'WALLPAPER: Blur - enables blur. WALLPAPER: Blur Value (2-90) - blur strength (default 3).'
+            ].join('\n')
+        },
+        {
+            title: 'Last.fm',
+            text: [
+                'Right-click the heart button for Last.fm username..., Authorise, Bulk import Last.fm loved tracks, Show loved tracks, and Configure...',
+                'Enter your Last.fm username and select Authorise if the account has not already been authorized. Complete the browser authorization when prompted.',
+                'Click the heart to love / unlove tracks. Use Bulk import Last.fm loved tracks to synchronize the local loved-track tags, or Show loved tracks to find tracks marked with %SMP_LOVED% IS 1.',
+                'Existing account configuration and session data are retained.'
+            ].join('\n')
+        },
+        {
+            title: 'Troubleshooting and resources',
+            text: [
+                'If Line 3 contains a corrupted bullet from an earlier version, replace it with the correct character (\u2022), or restore the default format. Existing custom formats are not automatically overwritten.',
+                'If text is missing, check TEXT: Now Playing, the selected font, available panel width, and the track metadata / Title Formatting expression.',
+                'If an icon is missing, check that Segoe Fluent Icons is installed. If a shortcut fails, check the command syntax, executable path, required component, and foobar2000 Console.',
+                'The panel menu also includes Spider Monkey Panel Documentation, Title Formatting Reference, Query Syntax, foobar2000 resources, Reload, Open component folder, Panel properties..., and Configure...'
+            ].join('\n')
+        }
+    ]
+};
+
+function showHelp() {
+    const text = HELP.sections.map(function (section) {
+        return section.title.toUpperCase() + '\n' + section.text;
+    }).join('\n\n');
+    fb.ShowPopupMessage(text, HELP.title);
+}
+
 function _help(x, y, flags) {
     let m = window.CreatePopupMenu();
 
+    m.AppendMenuItem(MF_STRING, 5, 'Help / Documentation');
+    m.AppendMenuSeparator();
     m.AppendMenuItem(MF_STRING, 100, 'Spider Monkey Panel Documentation');
     m.AppendMenuItem(MF_STRING, 101, 'Title Formatting Reference');
     m.AppendMenuItem(MF_STRING, 102, 'Query Syntax');
@@ -280,6 +444,9 @@ function _help(x, y, flags) {
         break;
     case 4:
         window.ShowConfigure();
+        break;
+    case 5:
+        showHelp();
         break;
     case 100:
         WshShell.Run('"https://theqwertiest.github.io/foo_spider_monkey_panel/assets/generated_files/docs/html/"');
@@ -868,9 +1035,9 @@ function bit_rol(a, b) {
 }
 
 // -----------------------------------------------------------------------------
-// _chrToImg improvements â€” 6/18/2025.
+// _chrToImg improvements Ã¢â‚¬â€ 6/18/2025.
 // -----------------------------------------------------------------------------
-//   try...finally ensures graphics context is always released (SpiderMonkey doesnâ€™t do GC for GDI handles).
+//   try...finally ensures graphics context is always released (SpiderMonkey doesnÃ¢â‚¬â„¢t do GC for GDI handles).
 //   Fallback for size using size = size || 96; (works in SpiderMonkey safely).
 //   Avoids arrow functions or ES6+ syntax, sticking to the classic, reliable subset.
 // -----------------------------------------------------------------------------
@@ -896,7 +1063,7 @@ function _chrToImg(chr, colour, font, size) {
 }
 
 // -----------------------------------------------------------------------------
-// make_rgb() improvements â€” 07/06/2025.
+// make_rgb() improvements Ã¢â‚¬â€ 07/06/2025.
 // -----------------------------------------------------------------------------
 //    RGB(A) comma-separated strings like "255,128,64" or "255,128,64,128"
 //    Hex color strings like "#FF8040", "FF8040", or even short format "#F83"
@@ -913,7 +1080,7 @@ function make_rgb(a) {
         a = a.slice(1);
 
     if (/^#[0-9a-fA-F]{3}$/.test(a)) {
-        // Expand shorthand hex (#f83 â†’ #ff8833)
+        // Expand shorthand hex (#f83 Ã¢â€ â€™ #ff8833)
         a = '#' + a.slice(1).split('').map(ch => ch + ch).join('');
     }
 
@@ -1076,12 +1243,12 @@ function tfo(tf, fsize, style, source) {
 ;
 
 // -----------------------------------------------------------------------------
-// Button constructor/prototype improvements â€” 6/18/2025.
+// Button constructor/prototype improvements Ã¢â‚¬â€ 6/18/2025.
 // -----------------------------------------------------------------------------
 //  Replacing this.x = function() {} style methods with prototype methods (more efficient memory usage).
-//  Using let instead of let/const to match SpiderMonkeyâ€™s supported ES version.
+//  Using let instead of let/const to match SpiderMonkeyÃ¢â‚¬â„¢s supported ES version.
 //  Simplifying ternaries and avoiding unnecessary dynamic functions or chains.
-//  Ensuring compatibility with SpiderMonkeyâ€™s limited ES5.1 support.
+//  Ensuring compatibility with SpiderMonkeyÃ¢â‚¬â„¢s limited ES5.1 support.
 // -----------------------------------------------------------------------------
 function make_button(b) {
     buttons.buttons[b.d] = new _button(
@@ -1344,7 +1511,7 @@ function drawTime(gr, textColor) {
 }
 
 // -----------------------------------------------------------------------------
-// get_album_art improvements â€” 6/17/2025.
+// get_album_art improvements Ã¢â‚¬â€ 6/17/2025.
 // -----------------------------------------------------------------------------
 // Improvements:
 //   Checks metadb before attempting to access it.
@@ -1363,7 +1530,7 @@ function get_album_art(metadb) {
 };
 
 // -----------------------------------------------------------------------------
-// setWallpaperImg improvements â€” @Br3tt, 6/17/2025.
+// setWallpaperImg improvements Ã¢â‚¬â€ @Br3tt, 6/17/2025.
 // -----------------------------------------------------------------------------
 // Improvements:
 //   Explicit return null instead of falling through with undefined.
@@ -1405,7 +1572,7 @@ function setWallpaperImg(metadb) {
 // -----------------------------------------------------------------------------
 // FormatWallpaper (SpiderMonkey Compatible)
 // -----------------------------------------------------------------------------
-// Improvements â€” 6/18/2025.
+// Improvements Ã¢â‚¬â€ 6/18/2025.
 //   Added safety check for panel to avoid potential runtime errors.
 //   Used true instead of 1 for auto_fill in drawImage() to clarify intent.
 //   Moved default fallback logic for blur value into a variable.
@@ -1506,7 +1673,7 @@ function draw_blurred_image(image, ix, iy, iw, ih, bx, by, bw, bh, blur_value, o
 // -----------------------------------------------------------------------------
 // drawImage (SpiderMonkey Compatible)
 // -----------------------------------------------------------------------------
-// Improvements â€” 06/17/2025.
+// Improvements Ã¢â‚¬â€ 06/17/2025.
 //   Avoided magic numbers: alpha ?? 255 ensures clarity.
 //   Reduced repetition: DrawImage arguments grouped clearly, no duplicate calculations.
 //   Simplified logic: Easier to read with fewer nested structures.
@@ -1634,7 +1801,7 @@ const ppt = {
     artist: window.GetProperty('TEXT: Now Playing Line2 Format', '[%artist%]  \u2022  [%album%][  \u2022  %date%]'), //[%artist%]  \u2022  [%album%][  \u2022  $month(%last_played_enhanced%)-$day_of_month(%last_played_enhanced%)-$year(%last_played_enhanced%)]
     artistrun: getActionProperty('TEXT: Artist Context Command', 'http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8'),
     album_fsize: window.GetProperty('TEXT: Now Playing Line3 Size', 8),
-    album: window.GetProperty('TEXT: Now Playing Line3 Format', '[%codec%[ %codec_profile%]][  •  %bitrate% kbs][  •  %filesize_natural%][  •  %play_count% $ifgreater(%play_count%,1,plays,play)][$if(%last_played_enhanced%,  •  Last: $month(%last_played_enhanced%)\'-\'$day_of_month(%last_played_enhanced%)\'-\'$right($year(%last_played_enhanced%),2),)]'),
+    album: window.GetProperty('TEXT: Now Playing Line3 Format', '[%codec%[ %codec_profile%]][  \u2022  %bitrate% kbs][  \u2022  %filesize_natural%][  \u2022  %play_count% $ifgreater(%play_count%,1,plays,play)][$if(%last_played_enhanced%,  \u2022  Last: $month(%last_played_enhanced%)\'-\'$day_of_month(%last_played_enhanced%)\'-\'$right($year(%last_played_enhanced%),2),)]'),
     albumrun: getActionProperty('TEXT: Album Context Command', 'http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8'),
     pb_len: window.GetProperty('TEXT: Playback Length Format', '[%playback_time_remaining%]'),
     pb_time: window.GetProperty('TEXT: Playback Time Format', '[%playback_time%] '),
@@ -2206,8 +2373,8 @@ function on_volume_change() {
 //   * `volbar.lbtn_up()`
 // * If any of those handlers process the click, the function exits immediately.
 // * If the click occurred over the album art and album art display is enabled (`ppt.showalbumart`), it runs the configured album art action (`ppt.artrun`).
-// * If the click occurred over the title area while â€œnow playingâ€ mode is enabled, it runs the title context command (`ppt.titlerun`).
-// * If the click occurred over the artist area while â€œnow playingâ€ mode is enabled, it runs the artist context command (`ppt.artistrun`).
+// * If the click occurred over the title area while Ã¢â‚¬Å“now playingÃ¢â‚¬Â mode is enabled, it runs the title context command (`ppt.titlerun`).
+// * If the click occurred over the artist area while Ã¢â‚¬Å“now playingÃ¢â‚¬Â mode is enabled, it runs the artist context command (`ppt.artistrun`).
 // * If the click occurred over the album text line while Now Playing mode is enabled, it runs the configured album action (`ppt.albumrun`).
 // * Finally, it issues the Foobar2000 main menu command:
 //   * `View/Highlight Now Playing`
@@ -2565,7 +2732,7 @@ buttons.update = function () {
 // | `Math.max(ppt.seekbar_height, 2)` | More intuitive than ternary for minimum constraint |
 // | `Math.min(...)` for handle height | Clean constraint on handle size                    |
 // | Consistent semicolons             | Fixed accidental comma in `arc.bg` assignment      |
-// | Grouped sections                  | Logical structure: art â†’ bars â†’ buttons            |
+// | Grouped sections                  | Logical structure: art Ã¢â€ â€™ bars Ã¢â€ â€™ buttons            |
 // | Simplified comments               | Kept helpful ones, removed outdated or redundant   |
 // ------------------------------------------------------------------------------------------
 // | 07/06/2025: art and bar variables cleaned redundent assignments.                       |

@@ -7,9 +7,9 @@ SMP_Playcontrol combines playback controls, seek/volume controls, track informat
 
 ## Current Version
 
-**2.0.56**
+**2.0.57**
 
-Version 2.0.56 completes the centralization of foobar2000 menu-command execution through runPanelAction(). It retains the successfully tested 2.0.55 native external-command support without foo_run, the 2.0.54 volume-bar and 2.0.53 seekbar fixes, and earlier Title Formatting, Last.fm authorization, and metadata initialization improvements.
+Version 2.0.57 fixes the default Now Playing Line 3 bullet encoding and adds a built-in, text-only **Help / Documentation** menu item. It retains the 2.0.56 centralized action dispatcher, native external-command support without foo_run, seekbar and volume-bar fixes, Title Formatting support, Last.fm integration, and metadata initialization improvements.
 
 ## Features
 
@@ -28,7 +28,7 @@ Version 2.0.56 completes the centralization of foobar2000 menu-command execution
 - foobar2000 Preferences
 - DSP Preferences
 - Facets Search
-- Playlist saving
+- Configurable Shortcut 4 (Mp3tag by default)
 - foo_skip enable / disable
 
 ### Track information
@@ -37,7 +37,7 @@ Version 2.0.56 completes the centralization of foobar2000 menu-command execution
 - Artist
 - Album
 - Elapsed time
-- Track length
+- Remaining time / track length
 - Album artwork
 
 ### Wallpaper
@@ -91,6 +91,28 @@ Customized properties can be exported/imported through the normal Spider Monkey 
 ![image](https://github.com/user-attachments/assets/83984343-a16c-41f1-9116-d6baf71fb2bf)
 ![image](https://github.com/user-attachments/assets/8a38d21a-09f7-46ee-8e37-63af601cee59)
 
+### Help / Documentation
+
+Right-click the panel (outside the Last.fm heart) and choose **Help / Documentation** to open the text-only guide embedded in `SMP_Playcontrol.js`. No additional help file, browser, or component is required. The existing resource links, panel configuration commands, and Last.fm-specific right-click menu remain available.
+
+The guide covers playback and shortcuts, property syntax, colors, seekbar/volume settings, Title Formatting, inline text colors, all five configurable actions, wallpaper, and Last.fm.
+
+### Property Syntax
+
+- Boolean settings: `true` or `false`.
+- Numeric settings: enter numbers without units.
+- Colors: `R,G,B`, `R,G,B,A`, hyphen-separated RGB(A), or six-digit hexadecimal such as `#C8612C`. Channels and alpha range from 0 to 255; omitted alpha is opaque.
+- Now Playing formats: native foobar2000 Title Formatting, including optional brackets, metadata fields, and functions such as `$if()`, `$max()`, and `$ifgreater()`.
+- Inline Now Playing colors: `$rgb(r,g,b)` changes the text color, while `$rgb()` restores the normal or hover color. Keep each Title Formatting expression between color markers complete; do not split a bracketed expression or function across markers.
+
+Example:
+
+```text
+$rgb(200,97,44)[%artist%]$rgb()[  •  %album%]
+```
+
+The default `TEXT: Now Playing Line3 Format` now uses JavaScript Unicode escapes (`\u2022`) in the source, producing the actual bullet character (•) in the Properties dialog. This avoids dependence on decoding literal UTF-8 bullets when resetting defaults. Existing customized values are preserved. If a saved format already contains `â€¢`, replace that text with the actual bullet character (•), or restore the corrected default. Back up custom properties before using Clear, which resets settings.
+
 ### Seekbar and volume-bar appearance
 
 - `SEEKBAR: Thickness (px)` controls the height of the seekbar and volume bar (default: 6).
@@ -103,18 +125,19 @@ No property keys or defaults have changed in 2.0.53 or 2.0.54; existing settings
 
 ### External commands and panel actions
 
-The four existing action properties accept complete command strings with foobar2000 Title Formatting. Their property names have not changed. The values below are editable defaults, not fixed actions:
+The five action properties accept complete command strings with foobar2000 Title Formatting. The values below are editable defaults, not fixed actions:
 
 | Property | Default value |
 | --- | --- |
 | `ARTWORK: Context Command` | `http://www.google.com/search?q=$replace(%album artist%+%album%, ,+)&ie=utf-8` |
 | `TEXT: Title Context Command` | `http://www.google.com/search?q=$replace(%artist%+%title%, ,+)&ie=utf-8` |
 | `TEXT: Artist Context Command` | `http://www.google.com/search?q=$replace(%artist%, ,+)&ie=utf-8` |
+| `TEXT: Album Context Command` | `http://www.google.com/search?q=$replace(%artist%+%album%, ,+)&ie=utf-8` |
 | `BUTTONS: Shortcut 4 Context Command` | `Mp3tag.exe /fp:"$directory_path(%path%)"` |
 
 The original foo_run Path strings can be pasted directly into the Properties dialog. Clicking the relevant artwork, Now Playing text or shortcut button evaluates the configured value using the playing track, or the focused track when stopped. Commands containing Title Formatting do not run if no track is available; static URLs and program launches can run without a track.
 
-When upgrading, only an action property that exactly matches its previous built-in foo_run service name is migrated to the corresponding native default. Custom property values are retained. To deliberately keep an old service, use the explicit `CONTEXT|` prefix. An empty value disables the corresponding action. Back up your panel properties before upgrading.
+Since 2.0.56, action properties are read unchanged with no legacy service-name migration. Custom property values are retained. Replace any obsolete foo_run service name with a native command if foo_run has been removed. To deliberately keep an existing service while its component is installed, use the explicit `CONTEXT|` prefix or the unprefixed context command. An empty value disables the corresponding action. Back up your panel properties before upgrading.
 
 #### Command formats
 
@@ -170,15 +193,24 @@ The Git repository preserves the historical project record while the current `ma
 
 ## Version History
 
+### 2.0.57
+
+- Replaced literal Unicode bullets in the default Now Playing Line 3 Title Formatting string with ASCII JavaScript Unicode escapes, matching Line 2, to prevent mojibake when restoring defaults.
+- Added a text-only Help / Documentation item at the top of the regular panel context menu, opening the guide embedded in the script.
+- Documented the current property syntax, including native Title Formatting and inline text colors, all five action properties and command forms, panel appearance, playback controls, wallpaper, and Last.fm.
+- Preserved existing property values, action handling, playback behavior, Last.fm menu, resource links, and README images.
+
 ### 2.0.56
 
 - Routed the remaining five direct main-menu command callers (rewind, fast-forward, DSP preferences, Facets, and skip tracks/bookmarks) through the existing `runPanelAction('MENU|...')` dispatcher.
 - Retained native foobar2000 menu API calls only inside the dispatcher, avoiding recursive calls.
+- Added `TEXT: Album Context Command` as a separate editable action for the third Now Playing line.
+- Simplified `getActionProperty()` by removing its legacy-value argument and automatic service-name migration.
 - Preserved the exact command strings, existing foo_skip component check, configurable properties, external-command support, and playback functionality.
 
 ### 2.0.55
 
-- Added a shared native action dispatcher for the artwork, title, artist, album line, and Shortcut 4 controls.
+- Added a shared native action dispatcher for artwork, Now Playing text, and Shortcut 4 controls.
 - Accepted existing foo_run-style URL and executable command strings directly in the unchanged action properties, with full foobar2000 Title Formatting for URLs and arguments.
 - Added explicit URL, encoded-query, executable, context-menu, and main-menu forms, and guarded missing metadata, blank actions and launch failures.
 - Migrated only the four exact previous built-in foo_run service defaults; preserved custom property values and existing context menu support.
